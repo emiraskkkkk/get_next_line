@@ -47,35 +47,13 @@ cc -Wall -Wextra -Werror -D BUFFER_SIZE=42 main.c get_next_line.c get_next_line_
 
 ## Algorithm
 
-The implementation uses a static character pointer called `stash` to preserve unread data between function calls.
+A static buffer stores the most recent block read from the file descriptor. Two static counters track the number of bytes read and the next unread position. The buffer is refilled only when all its bytes have been consumed. This preserves any data after a newline without moving or copying it.
 
-### Reading the Data
-
-A buffer of `BUFFER_SIZE + 1` bytes is allocated dynamically. The function reads data from the file descriptor until a newline character is found or the end of the file is reached.
-
-Each block of data is appended to the stash using `gnl_strjoin`. The previous allocation is freed after joining the strings.
-
-### Extracting the Line
-
-Once a newline character is found or the reading process is complete, `gnl_extract_line` allocates memory for the current line and copies the characters from the stash, including the newline character if present.
-
-### Preserving the Remaining Data
-
-After extracting the line, `gnl_trim_stash` moves the remaining characters to the beginning of the existing stash.
-
-If there are no remaining characters, the stash is freed and set to `NULL`.
-
-The remaining data is available for the next function call.
+The function builds the returned line in a separate allocation, starting at 64 bytes. When there is no room for another byte and the terminating null character, gnl_grow allocates twice the capacity, copies the existing characters and frees the old allocation. The line includes the newline when present. At EOF, the function returns any unfinished line, or NULL if no bytes remain. A read error discards the partial line.
 
 ### Algorithm Justification
 
-A static variable was chosen because a single call to `read()` may return more than one line. Without preserving the remaining data, characters belonging to the next line would be lost between function calls.
-
-Dynamic memory allocation allows the function to handle lines of different lengths independently of the buffer size.
-
-The remaining data is shifted within the existing allocation to avoid an additional memory allocation when updating the stash.
-
-This approach keeps the implementation simple while allowing the function to read files progressively without loading the entire file into memory.
+Tracking the current position avoids rescanning earlier characters. Doubling the capacity keeps the total number of copied bytes proportional to the line length, even with BUFFER_SIZE set to 1. For a line of n bytes the work is O(n) with O(n + BUFFER_SIZE) storage. The static buffer is shared across calls, so the mandatory version reads one stream at a time.
 
 ## Resources
 
