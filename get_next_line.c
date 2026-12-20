@@ -6,72 +6,61 @@
 /*   By: masik <masik@student.42istanbul.com.tr>    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/21 17:31:31 by masik             #+#    #+#             */
-/*   Updated: 2026/11/21 18:19:36 by masik            ###   ########.fr       */
+/*   Updated: 2026/12/20 18:28:25 by masik            ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "get_next_line.h"
 
-static char	*gnl_release(char *stash)
+static int	gnl_next(int fd)
 {
-	free(stash);
-	return (NULL);
-}
+	static unsigned char	buffer[GNL_READ_SIZE];
+	static ssize_t			count;
+	static ssize_t			pos;
 
-static char	*gnl_append(char *stash, char *buffer)
-{
-	char	*new_stash;
-
-	new_stash = gnl_strjoin(stash, buffer);
-	free(stash);
-	return (new_stash);
-}
-
-static char	*gnl_read(int fd, char *stash)
-{
-	char	*buffer;
-	ssize_t	bytes;
-
-	buffer = malloc(GNL_READ_SIZE + 1);
-	if (!buffer)
-		return (gnl_release(stash));
-	bytes = 1;
-	while (bytes > 0 && !gnl_has_newline(stash))
+	if (fd < 0 || BUFFER_SIZE <= 0)
 	{
-		bytes = read(fd, buffer, GNL_READ_SIZE);
-		if (bytes > 0)
-		{
-			buffer[bytes] = '\0';
-			stash = gnl_append(stash, buffer);
-			if (!stash)
-				break ;
-		}
+		pos = 0;
+		count = 0;
+		return (-1);
 	}
-	free(buffer);
-	if (bytes < 0)
-		return (gnl_release(stash));
-	return (stash);
+	if (pos >= count)
+	{
+		count = read(fd, buffer, GNL_READ_SIZE);
+		pos = 0;
+		if (count < 0)
+			return (-1);
+		if (count == 0)
+			return (-2);
+	}
+	return (buffer[pos++]);
 }
 
 char	*get_next_line(int fd)
 {
-	static char	*stash;
-	char		*line;
+	char	*line;
+	size_t	len;
+	size_t	capacity;
+	int		c;
 
-	if (fd < 0 || BUFFER_SIZE <= 0)
+	line = NULL;
+	len = 0;
+	capacity = 0;
+	c = gnl_next(fd);
+	while (c >= 0)
 	{
-		stash = gnl_release(stash);
-		return (NULL);
+		if (len + 1 >= capacity)
+			line = gnl_grow(line, &capacity);
+		if (!line)
+			return (gnl_next(-1), NULL);
+		line[len++] = c;
+		if (c == '\n')
+			break ;
+		c = gnl_next(fd);
 	}
-	stash = gnl_read(fd, stash);
-	if (!stash)
-		return (NULL);
-	line = gnl_extract_line(stash);
-	if (!line)
-	{
-		stash = gnl_release(stash);
-		return (NULL);
-	}
-	stash = gnl_trim_stash(stash);
+	if (c == -1)
+		return (free(line), NULL);
+	if (line)
+		line[len] = '\0';
 	return (line);
 }
