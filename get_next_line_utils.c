@@ -36,3 +36,27 @@ char	*gnl_grow(char *line, size_t *capacity)
 	*capacity = size;
 	return (new_line);
 }
+
+int	gnl_next(int fd)
+{
+	static unsigned char	buffer[GNL_READ_SIZE];
+	static ssize_t			count;
+	static ssize_t			pos;
+
+	if (fd < 0 || BUFFER_SIZE <= 0)
+	{
+		pos = 0;
+		count = 0;
+		return (-1);
+	}
+	if (pos >= count)
+	{
+		count = read(fd, buffer, GNL_READ_SIZE);
+		pos = 0;
+		if (count < 0)
+			return (-1);
+		if (count == 0)
+			return (-2);
+	}
+	return (buffer[pos++]);
+}

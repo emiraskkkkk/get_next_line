@@ -27,6 +27,7 @@
 # endif
 
 char	*get_next_line(int fd);
+int		gnl_next(int fd);
 char	*gnl_grow(char *line, size_t *capacity);
 
 #endif
